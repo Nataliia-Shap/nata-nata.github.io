@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>SDOF System</title>
+  <title>SDOF Resonance Demo</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
@@ -11,33 +11,63 @@
 
 <label>Маса (m):</label>
 <input type="range" id="mass" min="0.1" max="10" step="0.1" value="1">
-<span id="massVal">1</span>
+<span id="massVal"></span>
 
 <br>
 
 <label>Демпфування (c):</label>
 <input type="range" id="damping" min="0" max="5" step="0.1" value="0.5">
-<span id="dampingVal">0.5</span>
+<span id="dampingVal"></span>
 
 <br>
 
 <label>Жорсткість (k):</label>
 <input type="range" id="stiffness" min="1" max="50" step="1" value="10">
-<span id="stiffnessVal">10</span>
+<span id="stiffnessVal"></span>
 
 <br><br>
 
-<canvas id="chart" width="700" height="350"></canvas>
+<b>ω₀:</b> <span id="w0"></span> |
+<b>ζ:</b> <span id="zeta"></span>
+
+<br><br>
+
+<canvas id="chart" width="700" height="300"></canvas>
+
+<br>
+
+<canvas id="springCanvas" width="700" height="200"></canvas>
 
 <script>
+
+// ===== ГРАФІК =====
 const ctx = document.getElementById('chart').getContext('2d');
+
+let resonanceLine = {
+    id: 'resonanceLine',
+    afterDraw(chart) {
+        if (!chart._resonance) return;
+
+        const x = chart.scales.x.getPixelForValue(chart._resonance);
+        const ctx = chart.ctx;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, chart.chartArea.top);
+        ctx.lineTo(x, chart.chartArea.bottom);
+        ctx.strokeStyle = 'red';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+    }
+};
 
 let chart = new Chart(ctx, {
     type: 'line',
     data: {
         labels: [],
         datasets: [{
-            label: 'Амплітуда',
+            label: 'АЧХ',
             data: [],
             borderWidth: 2,
             tension: 0.2
@@ -45,46 +75,102 @@ let chart = new Chart(ctx, {
     },
     options: {
         scales: {
-            x: { title: { display: true, text: 'Частота ω' }},
-            y: { title: { display: true, text: 'Амплітуда' }}
+            x: {
+                type: 'logarithmic',
+                title: { display: true, text: 'ω (log)' }
+            },
+            y: {
+                title: { display: true, text: 'Амплітуда' }
+            }
         }
-    }
+    },
+    plugins: [resonanceLine]
 });
 
-// формула АЧХ
+// ===== МОДЕЛЬ =====
 function amplitude(m, c, k, w) {
-    return 1 / Math.sqrt(Math.pow(k - m*w*w, 2) + Math.pow(c*w, 2));
+    return 1 / Math.sqrt((k - m*w*w)**2 + (c*w)**2);
 }
 
+// ===== АПДЕЙТ =====
 function update() {
 
-    let m = parseFloat(document.getElementById("mass").value);
-    let c = parseFloat(document.getElementById("damping").value);
-    let k = parseFloat(document.getElementById("stiffness").value);
+    let m = parseFloat(mass.value);
+    let c = parseFloat(damping.value);
+    let k = parseFloat(stiffness.value);
 
-    document.getElementById("massVal").innerText = m;
-    document.getElementById("dampingVal").innerText = c;
-    document.getElementById("stiffnessVal").innerText = k;
+    massVal.innerText = m;
+    dampingVal.innerText = c;
+    stiffnessVal.innerText = k;
+
+    let w0 = Math.sqrt(k / m);
+    let zeta = c / (2 * Math.sqrt(k * m));
+
+    document.getElementById("w0").innerText = w0.toFixed(2);
+    document.getElementById("zeta").innerText = zeta.toFixed(2);
 
     let freqs = [];
     let values = [];
 
-    for (let w = 0.1; w < 10; w += 0.1) {
-        freqs.push(w.toFixed(1));
+    for (let w = 0.1; w < 20; w *= 1.05) {
+        freqs.push(w);
         values.push(amplitude(m, c, k, w));
     }
 
     chart.data.labels = freqs;
     chart.data.datasets[0].data = values;
+    chart._resonance = w0;
 
     chart.update();
 }
 
-document.getElementById("mass").oninput = update;
-document.getElementById("damping").oninput = update;
-document.getElementById("stiffness").oninput = update;
+// ===== СЛАЙДЕРИ =====
+mass.oninput = update;
+damping.oninput = update;
+stiffness.oninput = update;
+
+// ===== АНІМАЦІЯ =====
+const canvas = document.getElementById("springCanvas");
+const ctx2 = canvas.getContext("2d");
+
+let t = 0;
+
+function animate() {
+
+    let m = parseFloat(mass.value);
+    let c = parseFloat(damping.value);
+    let k = parseFloat(stiffness.value);
+
+    let w0 = Math.sqrt(k/m);
+    let zeta = c / (2*Math.sqrt(k*m));
+
+    let A = 50 * Math.exp(-zeta * t);
+    let x = A * Math.sin(w0 * t);
+
+    ctx2.clearRect(0,0,canvas.width,canvas.height);
+
+    // пружина
+    ctx2.beginPath();
+    ctx2.moveTo(100,100);
+
+    for (let i=0; i<10; i++) {
+        ctx2.lineTo(100 + i*20, 100 + (i%2==0 ? -10 : 10));
+    }
+
+    ctx2.lineTo(300 + x,100);
+    ctx2.stroke();
+
+    // маса
+    ctx2.fillRect(300 + x, 80, 40, 40);
+
+    t += 0.05;
+
+    requestAnimationFrame(animate);
+}
 
 update();
+animate();
+
 </script>
 
 </body>
