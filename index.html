@@ -1,21 +1,33 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Water Cycle Model</title>
+  <title>SDOF System</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
 
-<h2>Інтерактивний кругообіг води</h2>
+<h2>Коливальна система (1 DOF)</h2>
 
-<label>Інтенсивність випаровування:</label>
-<input type="range" id="evap" min="0" max="10" value="5">
+<label>Маса (m):</label>
+<input type="range" id="mass" min="0.1" max="10" step="0.1" value="1">
+<span id="massVal">1</span>
 
-<label>Інтенсивність опадів:</label>
-<input type="range" id="rain" min="0" max="10" value="5">
+<br>
 
-<canvas id="chart" width="600" height="300"></canvas>
+<label>Демпфування (c):</label>
+<input type="range" id="damping" min="0" max="5" step="0.1" value="0.5">
+<span id="dampingVal">0.5</span>
+
+<br>
+
+<label>Жорсткість (k):</label>
+<input type="range" id="stiffness" min="1" max="50" step="1" value="10">
+<span id="stiffnessVal">10</span>
+
+<br><br>
+
+<canvas id="chart" width="700" height="350"></canvas>
 
 <script>
 const ctx = document.getElementById('chart').getContext('2d');
@@ -23,37 +35,54 @@ const ctx = document.getElementById('chart').getContext('2d');
 let chart = new Chart(ctx, {
     type: 'line',
     data: {
-        labels: [...Array(20).keys()],
+        labels: [],
         datasets: [{
-            label: 'Вода в атмосфері',
+            label: 'Амплітуда',
             data: [],
-            borderWidth: 2
+            borderWidth: 2,
+            tension: 0.2
         }]
+    },
+    options: {
+        scales: {
+            x: { title: { display: true, text: 'Частота ω' }},
+            y: { title: { display: true, text: 'Амплітуда' }}
+        }
     }
 });
 
-function simulate(evap, rain) {
-    let value = 10;
-    let data = [];
-
-    for (let t = 0; t < 20; t++) {
-        value += evap * 0.5 - rain * 0.4;
-        data.push(value);
-    }
-
-    return data;
+// формула АЧХ
+function amplitude(m, c, k, w) {
+    return 1 / Math.sqrt(Math.pow(k - m*w*w, 2) + Math.pow(c*w, 2));
 }
 
 function update() {
-    let evap = document.getElementById("evap").value;
-    let rain = document.getElementById("rain").value;
 
-    chart.data.datasets[0].data = simulate(evap, rain);
+    let m = parseFloat(document.getElementById("mass").value);
+    let c = parseFloat(document.getElementById("damping").value);
+    let k = parseFloat(document.getElementById("stiffness").value);
+
+    document.getElementById("massVal").innerText = m;
+    document.getElementById("dampingVal").innerText = c;
+    document.getElementById("stiffnessVal").innerText = k;
+
+    let freqs = [];
+    let values = [];
+
+    for (let w = 0.1; w < 10; w += 0.1) {
+        freqs.push(w.toFixed(1));
+        values.push(amplitude(m, c, k, w));
+    }
+
+    chart.data.labels = freqs;
+    chart.data.datasets[0].data = values;
+
     chart.update();
 }
 
-document.getElementById("evap").oninput = update;
-document.getElementById("rain").oninput = update;
+document.getElementById("mass").oninput = update;
+document.getElementById("damping").oninput = update;
+document.getElementById("stiffness").oninput = update;
 
 update();
 </script>
