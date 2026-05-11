@@ -1,177 +1,264 @@
 <!DOCTYPE html>
-<html>
+<html lang="uk">
 <head>
-  <title>SDOF Resonance Demo</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Laptop Price Analysis Dashboard</title>
+
+  <!-- Plotly -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    body {
+      background: #0f172a;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    .card {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.3);
+    }
+
+    .plot {
+      width: 100%;
+      height: 500px;
+    }
+
+    select {
+      color: black;
+    }
+  </style>
 </head>
+<body class="p-6">
 
-<body>
+  <h1 class="text-4xl font-bold mb-6">
+    Interactive Laptop Price Dashboard
+  </h1>
 
-<h2>Коливальна система (1 DOF)</h2>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-<label>Маса (m):</label>
-<input type="range" id="mass" min="0.1" max="10" step="0.1" value="1">
-<span id="massVal"></span>
+    <!-- Histogram -->
+    <div class="card">
+      <h2 class="text-2xl mb-4">Price Distribution</h2>
+      <div id="histogram" class="plot"></div>
+    </div>
 
-<br>
+    <!-- Company Count -->
+    <div class="card">
+      <h2 class="text-2xl mb-4">Laptops by Company</h2>
+      <div id="companyChart" class="plot"></div>
+    </div>
 
-<label>Демпфування (c):</label>
-<input type="range" id="damping" min="0" max="5" step="0.1" value="0.5">
-<span id="dampingVal"></span>
+    <!-- Price vs RAM -->
+    <div class="card">
+      <h2 class="text-2xl mb-4">Price vs RAM</h2>
 
-<br>
+      <label class="block mb-2">Filter Company:</label>
+      <select id="companyFilter" class="mb-4 p-2 rounded">
+        <option value="All">All</option>
+      </select>
 
-<label>Жорсткість (k):</label>
-<input type="range" id="stiffness" min="1" max="50" step="1" value="10">
-<span id="stiffnessVal"></span>
+      <div id="ramScatter" class="plot"></div>
+    </div>
 
-<br><br>
+    <!-- Price vs Inches -->
+    <div class="card">
+      <h2 class="text-2xl mb-4">Price vs Screen Size</h2>
+      <div id="inchScatter" class="plot"></div>
+    </div>
 
-<b>ω₀:</b> <span id="w0"></span> |
-<b>ζ:</b> <span id="zeta"></span>
+    <!-- Correlation Heatmap -->
+    <div class="card md:col-span-2">
+      <h2 class="text-2xl mb-4">Correlation Heatmap</h2>
+      <div id="heatmap" class="plot"></div>
+    </div>
 
-<br><br>
+  </div>
 
-<canvas id="chart" width="700" height="300"></canvas>
+  <script>
 
-<br>
+    // ==========================
+    // DATA
+    // ==========================
 
-<canvas id="springCanvas" width="700" height="200"></canvas>
+    // Тут вставляєш свої дані
+    // Можна експортувати з pandas у JSON
 
-<script>
+    const data = [
+      {
+        company: "Dell",
+        ram: 8,
+        inches: 15.6,
+        price: 899
+      },
+      {
+        company: "Apple",
+        ram: 16,
+        inches: 13.3,
+        price: 2200
+      },
+      {
+        company: "HP",
+        ram: 8,
+        inches: 14,
+        price: 750
+      },
+      {
+        company: "Lenovo",
+        ram: 32,
+        inches: 17.3,
+        price: 3200
+      },
+      {
+        company: "Asus",
+        ram: 16,
+        inches: 15.6,
+        price: 1400
+      }
+    ];
 
-// ===== ГРАФІК =====
-const ctx = document.getElementById('chart').getContext('2d');
+    // ==========================
+    // FILTER DROPDOWN
+    // ==========================
 
-let resonanceLine = {
-    id: 'resonanceLine',
-    afterDraw(chart) {
-        if (!chart._resonance) return;
+    const companies = [...new Set(data.map(d => d.company))];
 
-        const x = chart.scales.x.getPixelForValue(chart._resonance);
-        const ctx = chart.ctx;
+    const companyFilter = document.getElementById("companyFilter");
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(x, chart.chartArea.top);
-        ctx.lineTo(x, chart.chartArea.bottom);
-        ctx.strokeStyle = 'red';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.restore();
+    companies.forEach(c => {
+      const option = document.createElement("option");
+      option.value = c;
+      option.textContent = c;
+      companyFilter.appendChild(option);
+    });
+
+    // ==========================
+    // HISTOGRAM
+    // ==========================
+
+    Plotly.newPlot('histogram', [{
+      x: data.map(d => d.price),
+      type: 'histogram',
+      marker: {
+        color: '#38bdf8'
+      }
+    }], {
+      paper_bgcolor: '#1e293b',
+      plot_bgcolor: '#1e293b',
+      font: { color: 'white' },
+      title: 'Distribution of Laptop Prices'
+    });
+
+    // ==========================
+    // COMPANY COUNTS
+    // ==========================
+
+    const companyCounts = {};
+
+    data.forEach(d => {
+      companyCounts[d.company] =
+        (companyCounts[d.company] || 0) + 1;
+    });
+
+    Plotly.newPlot('companyChart', [{
+      x: Object.keys(companyCounts),
+      y: Object.values(companyCounts),
+      type: 'bar',
+      marker: {
+        color: '#22c55e'
+      }
+    }], {
+      paper_bgcolor: '#1e293b',
+      plot_bgcolor: '#1e293b',
+      font: { color: 'white' }
+    });
+
+    // ==========================
+    // SCATTER RAM
+    // ==========================
+
+    function drawRamScatter(company="All") {
+
+      const filtered =
+        company === "All"
+          ? data
+          : data.filter(d => d.company === company);
+
+      Plotly.newPlot('ramScatter', [{
+        x: filtered.map(d => d.ram),
+        y: filtered.map(d => d.price),
+        mode: 'markers',
+        type: 'scatter',
+        marker: {
+          size: 12,
+          color: '#f97316'
+        },
+        text: filtered.map(d => d.company)
+      }], {
+        xaxis: { title: 'RAM (GB)' },
+        yaxis: { title: 'Price (€)' },
+        paper_bgcolor: '#1e293b',
+        plot_bgcolor: '#1e293b',
+        font: { color: 'white' }
+      });
     }
-};
 
-let chart = new Chart(ctx, {
-    type: 'line',
-    data: {
-        labels: [],
-        datasets: [{
-            label: 'АЧХ',
-            data: [],
-            borderWidth: 2,
-            tension: 0.2
-        }]
-    },
-    options: {
-        scales: {
-            x: {
-                type: 'logarithmic',
-                title: { display: true, text: 'ω (log)' }
-            },
-            y: {
-                title: { display: true, text: 'Амплітуда' }
-            }
-        }
-    },
-    plugins: [resonanceLine]
-});
+    drawRamScatter();
 
-// ===== МОДЕЛЬ =====
-function amplitude(m, c, k, w) {
-    return 1 / Math.sqrt((k - m*w*w)**2 + (c*w)**2);
-}
+    companyFilter.addEventListener("change", e => {
+      drawRamScatter(e.target.value);
+    });
 
-// ===== АПДЕЙТ =====
-function update() {
+    // ==========================
+    // SCREEN SIZE SCATTER
+    // ==========================
 
-    let m = parseFloat(mass.value);
-    let c = parseFloat(damping.value);
-    let k = parseFloat(stiffness.value);
+    Plotly.newPlot('inchScatter', [{
+      x: data.map(d => d.inches),
+      y: data.map(d => d.price),
+      mode: 'markers',
+      type: 'scatter',
+      marker: {
+        size: 12,
+        color: '#a855f7'
+      }
+    }], {
+      xaxis: { title: 'Screen Size (Inches)' },
+      yaxis: { title: 'Price (€)' },
+      paper_bgcolor: '#1e293b',
+      plot_bgcolor: '#1e293b',
+      font: { color: 'white' }
+    });
 
-    massVal.innerText = m;
-    dampingVal.innerText = c;
-    stiffnessVal.innerText = k;
+    // ==========================
+    // CORRELATION HEATMAP
+    // ==========================
 
-    let w0 = Math.sqrt(k / m);
-    let zeta = c / (2 * Math.sqrt(k * m));
+    const corrMatrix = [
+      [1.0, 0.74, 0.56],
+      [0.74, 1.0, 0.31],
+      [0.56, 0.31, 1.0]
+    ];
 
-    document.getElementById("w0").innerText = w0.toFixed(2);
-    document.getElementById("zeta").innerText = zeta.toFixed(2);
+    Plotly.newPlot('heatmap', [{
+      z: corrMatrix,
+      x: ['Price', 'RAM', 'Screen'],
+      y: ['Price', 'RAM', 'Screen'],
+      type: 'heatmap',
+      colorscale: 'RdBu'
+    }], {
+      paper_bgcolor: '#1e293b',
+      plot_bgcolor: '#1e293b',
+      font: { color: 'white' }
+    });
 
-    let freqs = [];
-    let values = [];
-
-    for (let w = 0.1; w < 20; w *= 1.05) {
-        freqs.push(w);
-        values.push(amplitude(m, c, k, w));
-    }
-
-    chart.data.labels = freqs;
-    chart.data.datasets[0].data = values;
-    chart._resonance = w0;
-
-    chart.update();
-}
-
-// ===== СЛАЙДЕРИ =====
-mass.oninput = update;
-damping.oninput = update;
-stiffness.oninput = update;
-
-// ===== АНІМАЦІЯ =====
-const canvas = document.getElementById("springCanvas");
-const ctx2 = canvas.getContext("2d");
-
-let t = 0;
-
-function animate() {
-
-    let m = parseFloat(mass.value);
-    let c = parseFloat(damping.value);
-    let k = parseFloat(stiffness.value);
-
-    let w0 = Math.sqrt(k/m);
-    let zeta = c / (2*Math.sqrt(k*m));
-
-    let A = 50 * Math.exp(-zeta * t);
-    let x = A * Math.sin(w0 * t);
-
-    ctx2.clearRect(0,0,canvas.width,canvas.height);
-
-    // пружина
-    ctx2.beginPath();
-    ctx2.moveTo(100,100);
-
-    for (let i=0; i<10; i++) {
-        ctx2.lineTo(100 + i*20, 100 + (i%2==0 ? -10 : 10));
-    }
-
-    ctx2.lineTo(300 + x,100);
-    ctx2.stroke();
-
-    // маса
-    ctx2.fillRect(300 + x, 80, 40, 40);
-
-    t += 0.05;
-
-    requestAnimationFrame(animate);
-}
-
-update();
-animate();
-
-</script>
+  </script>
 
 </body>
 </html>
